@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 import random
 from collections import Counter
+from pathlib import Path
 
 import pytest
 import torch
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from interleave.config import EngineConfig
 from interleave.engine import Engine
 from interleave.request import FinishReason, Request, SamplingParams
 
@@ -225,3 +227,8 @@ def test_bad_requests_are_refused_before_they_reach_the_model(make_engine) -> No
     with pytest.raises(ValueError, match="unknown adapter"):
         engine.add(Request("r", [1], SamplingParams(), adapter="nope"))
     assert not engine.has_work
+
+
+def test_the_default_dtype_on_a_cpu_is_fp32(tiny_path: Path) -> None:
+    engine = Engine.from_pretrained(tiny_path, EngineConfig(num_blocks=64), device="cpu")
+    assert engine.runner.model.embed_tokens.weight.dtype == torch.float32
