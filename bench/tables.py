@@ -196,6 +196,15 @@ def llamacpp() -> str:
     groups = grouped(data["runs"], "server")
     rows = [[name, *latency(group)] for (name,), group in groups.items()]
     note = f"\nllama.cpp {data['llama_cpp']}, {data['rate']:g} requests per second.\n"
+    if not any(name.startswith("llama.cpp") for (name,) in groups):
+        dropped: list[Run] = json.loads((RESULTS / "dropped.json").read_text(encoding="utf-8"))
+        for run in dropped:
+            if run["file"] == "llamacpp":
+                note += (
+                    f"\nNo valid llama.cpp row: its run ({run['server']}) was dropped because other"
+                    f" programs used {run['cpu_other_median']:.0f}% of the CPU. Even so it reached"
+                    f" {run['tokens_per_second']:.1f} tokens/s.\n"
+                )
     return (
         table(["server", *LATENCY_HEADER], rows) + note + repeats(groups) + conditions(data["runs"])
     )

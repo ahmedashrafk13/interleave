@@ -1,0 +1,81 @@
+[
+ {
+  "file": "llamacpp",
+  "cpu_other_median": 57.9,
+  "server": "llama.cpp q4_0",
+  "repeat": 0,
+  "tokens_per_second": 200.24034464183467
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 47.9,
+  "policy": "sequential",
+  "rate": 0.25,
+  "repeat": 1,
+  "tokens_per_second": 11.685982494256983
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 52.6,
+  "policy": "static",
+  "rate": 0.5,
+  "repeat": 1,
+  "tokens_per_second": 24.41660561574133
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 48.1,
+  "policy": "static",
+  "rate": 1.0,
+  "repeat": 1,
+  "tokens_per_second": 51.34650375158779
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 50.5,
+  "policy": "static",
+  "rate": 2.0,
+  "repeat": 1,
+  "tokens_per_second": 58.11957298135244
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 49.5,
+  "policy": "static",
+  "rate": 3.0,
+  "repeat": 1,
+  "tokens_per_second": 60.67227277691656
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 58.0,
+  "policy": "continuous",
+  "rate": 0.25,
+  "repeat": 1,
+  "tokens_per_second": 13.47522334023379
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 57.1,
+  "policy": "continuous",
+  "rate": 0.5,
+  "repeat": 1,
+  "tokens_per_second": 25.38447574200003
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 58.3,
+  "policy": "continuous",
+  "rate": 1.0,
+  "repeat": 1,
+  "tokens_per_second": 60.6047769952578
+ },
+ {
+  "file": "sweep",
+  "cpu_other_median": 61.4,
+  "policy": "continuous",
+  "rate": 2.0,
+  "repeat": 1,
+  "tokens_per_second": 81.17785973393129
+ }
+]
