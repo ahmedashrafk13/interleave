@@ -21,6 +21,7 @@ def main() -> None:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--device", choices=["cuda", "cpu"])
+    serve.add_argument("--dtype", choices=["fp16", "fp32"], help="default: fp16 on GPU")
     serve.add_argument("--quantization", choices=["none", "int8", "int4"], default="none")
     serve.add_argument(
         "--adapter", action="append", default=[], metavar="NAME=PATH", help="LoRA in PEFT format"
@@ -43,6 +44,7 @@ def main() -> None:
         print(f"wrote {write_tiny_model(args.path)}")
         return
 
+    import torch
     import uvicorn
 
     from interleave.engine import Engine
@@ -66,7 +68,12 @@ def main() -> None:
         max_draft_tokens=args.max_draft_tokens,
     )
     engine = Engine.from_pretrained(
-        args.model, config, args.device, quantization=args.quantization, adapters=adapters
+        args.model,
+        config,
+        args.device,
+        dtype={"fp16": torch.float16, "fp32": torch.float32, None: None}[args.dtype],
+        quantization=args.quantization,
+        adapters=adapters,
     )
     app = create_app(engine, args.name or args.model.resolve().name)
     uvicorn.run(app, host=args.host, port=args.port, access_log=False)

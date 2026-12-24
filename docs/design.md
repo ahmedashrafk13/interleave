@@ -111,8 +111,7 @@ sample. No acceptance probability is involved, so the output distribution is exa
 A pattern is compiled to a DFA over UTF-8 bytes [constrain/regex.py]. A token is allowed in a
 state if feeding its bytes does not reach the dead state. The mask for a state is built on first
 use and then cached [constrain/grammar.py]. The vocabulary is stored as a trie and numpy walks it
-one level at a time, which costs a few milliseconds per state (`results/masks.json`). The first
-version walked each token on its own column by column and was about ten times slower.
+one level at a time, which costs about a millisecond per state (`results/masks.json`).
 
 JSON schemas become regular expressions first, as in Outlines [constrain/json_schema.py]. This is
 simple and fast at run time but cannot describe recursive schemas. Those are refused, and so is
