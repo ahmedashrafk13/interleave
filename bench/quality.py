@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from common import DATA, MODEL, Monitor, environment, save
+from common import DATA, MODEL, Monitor, environment, peak_gpu_mb, save
 from interleave.config import EngineConfig, Quantization
 from interleave.engine import Engine
 from interleave.model import weight_bytes
@@ -124,6 +124,7 @@ def main() -> None:
             correct[scheme] = np.array(arc_correct(engine, args.questions), dtype=float)
             schemes[scheme] = {
                 "weights_mb": size / 1e6,
+                "peak_gpu_mb": peak_gpu_mb(),
                 "perplexity": math.exp(losses[scheme].mean()),
                 "arc_easy_accuracy": correct[scheme].mean(),
                 "decode_tokens_per_second": {str(b): v for b, v in speeds.items()},

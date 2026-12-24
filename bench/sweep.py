@@ -67,6 +67,8 @@ def main() -> None:
                             "repeat": repeat,
                             **summary,
                             "machine": monitor.summary(),
+                            "peak_gpu_mb": server.metrics()["interleave_gpu_memory_peak_bytes"]
+                            / 1e6,
                             "raw": raw(results),
                         }
                     )

@@ -88,6 +88,7 @@ def main() -> None:
                 **summarize(results),
                 **{name: after[key] - before[key] for name, key in COUNTERS.items()},
                 "machine": monitor.summary(),
+                "peak_gpu_mb": after["interleave_gpu_memory_peak_bytes"] / 1e6,
                 "raw": raw(results),
             }
             runs.append(run)

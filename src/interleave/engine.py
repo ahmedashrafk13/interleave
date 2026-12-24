@@ -59,6 +59,10 @@ class Engine:
         adapters: dict[str, Path] | None = None,
     ) -> Engine:
         where = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        if where.type == "cuda":
+            # Near the limit, the Windows driver moves GPU memory to system RAM instead of
+            # failing, and everything becomes many times slower. An error is easier to notice.
+            torch.cuda.set_per_process_memory_fraction(0.9, where)
         # fp16 has no fast CPU kernels, so the CPU path runs in fp32.
         dtype = dtype or (torch.float16 if where.type == "cuda" else torch.float32)
         model = load_model(path, where, dtype, config.max_model_len, quantization)
@@ -256,5 +260,7 @@ class Engine:
         self.metrics.running.set(len(self.scheduler.running))
         self.metrics.blocks_used.set(self.scheduler.allocator.num_used)
         self.metrics.blocks_cached.set(self.scheduler.allocator.num_cached)
+        if self.runner.device.type == "cuda":
+            self.metrics.gpu_memory.set(torch.cuda.max_memory_reserved(self.runner.device))
         if self.on_step is not None:
             self.on_step(plan, seconds)

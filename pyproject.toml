@@ -31,6 +31,7 @@ dev = [
   "peft>=0.18",
   "ruff>=0.14",
   "jsonschema>=4",
+  "openai>=2",
   "mypy>=1.18",
 ]
 bench = ["httpx>=0.28", "matplotlib>=3.10", "psutil>=6", "pyarrow>=20"]

@@ -13,7 +13,7 @@ from typing import Any
 
 import torch
 
-from common import DATA, MODEL, environment, percentile, save
+from common import DATA, MODEL, environment, peak_gpu_mb, percentile, save
 from interleave.config import EngineConfig
 from interleave.engine import Engine
 from interleave.request import Request, SamplingParams
@@ -89,6 +89,7 @@ def main() -> None:
     parser.add_argument("--prompts", type=int, default=100)
     count = parser.parse_args().prompts
     inputs = prompts(count)
+    torch.cuda.set_per_process_memory_fraction(0.9)
     payload: dict[str, Any] = {"environment": environment(), "new_tokens": NEW_TOKENS}
     for name, dtype in DTYPES.items():
         expected = reference(inputs, dtype)
@@ -111,6 +112,7 @@ def main() -> None:
         together = engine.generate(requests)
         batched = [together[r.id][0] for r in requests]
         payload[name] = {
+            "peak_gpu_mb": peak_gpu_mb(),
             "note": ban,
             "alone_vs_transformers": compare(expected, alone),
             "batch16_vs_transformers": compare(expected, batched),

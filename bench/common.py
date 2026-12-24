@@ -116,6 +116,15 @@ def environment() -> dict[str, Any]:
     return out
 
 
+def peak_gpu_mb() -> float:
+    """Most GPU memory this process has reserved since the last call."""
+    import torch
+
+    peak = torch.cuda.max_memory_reserved() / 1e6
+    torch.cuda.reset_peak_memory_stats()
+    return round(peak, 1)
+
+
 def save(name: str, payload: dict[str, Any]) -> None:
     RESULTS.mkdir(exist_ok=True)
     path = RESULTS / f"{name}.json"

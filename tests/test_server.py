@@ -7,8 +7,11 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Literal
 
 import httpx
+import openai
+import pydantic
 import pytest
 import uvicorn
 
@@ -231,3 +234,29 @@ def test_metrics(client: httpx.Client) -> None:
     assert float(values["interleave_kv_blocks_used"]) == 0
     assert float(values["interleave_requests_waiting"]) == 0
     assert float(values["interleave_prefix_cache_hit_tokens_total"]) > 0
+
+
+def test_official_openai_client(client: httpx.Client) -> None:
+    """The point of the API is that existing clients work, so ask one."""
+
+    class Verdict(pydantic.BaseModel):
+        ok: bool
+        level: Literal["low", "high"]
+        note: str | None = pydantic.Field(max_length=5)
+
+    api = openai.OpenAI(base_url=f"{client.base_url}/v1", api_key="unused", max_retries=0)
+    messages = [{"role": "user", "content": "hello"}]
+    common = {"model": "tiny", "messages": messages, "seed": 3}
+
+    parsed = api.chat.completions.parse(**common, response_format=Verdict)
+    assert isinstance(parsed.choices[0].message.parsed, Verdict)
+
+    whole = api.chat.completions.create(**common, max_completion_tokens=20)
+    parts = api.chat.completions.create(**common, max_completion_tokens=20, stream=True)
+    text = "".join(chunk.choices[0].delta.content or "" for chunk in parts)
+    assert text == whole.choices[0].message.content
+
+    with pytest.raises(openai.NotFoundError):
+        api.chat.completions.create(**common | {"model": "other"})
+    with pytest.raises(openai.BadRequestError, match="logprobs"):
+        api.chat.completions.create(**common, logprobs=True)

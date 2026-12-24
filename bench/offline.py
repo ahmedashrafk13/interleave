@@ -19,7 +19,7 @@ from typing import Any
 
 import torch
 
-from common import DATA, MODEL, Monitor, environment, load_runs, save
+from common import DATA, MODEL, Monitor, environment, load_runs, peak_gpu_mb, save
 from interleave.config import EngineConfig, ModelConfig
 from interleave.engine import Engine
 from interleave.model import lora_shapes
@@ -144,6 +144,7 @@ def main() -> None:
     parser.add_argument("--only", nargs="*", default=["generate", "speculation", "lora"])
     args = parser.parse_args()
     prioritize()
+    torch.cuda.set_per_process_memory_fraction(0.9)
     jobs = poisson_jobs(corpus(), 1.0, args.requests, seed=7)
     cases: dict[str, Callable[[], dict[str, float]]] = {
         "generate/transformers, one by one": lambda: transformers_generate(jobs, 1),
@@ -166,8 +167,10 @@ def main() -> None:
                 continue
             with Monitor() as monitor:
                 result = run()
+            result["peak_gpu_mb"] = peak_gpu_mb()
             gc.collect()
             torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
             print(repeat, case, {k: round(v, 3) for k, v in result.items()}, flush=True)
             runs.append({"case": case, "repeat": repeat, **result, "machine": monitor.summary()})
             save("offline", {"environment": environment(), "dtype": DTYPE, "runs": runs})

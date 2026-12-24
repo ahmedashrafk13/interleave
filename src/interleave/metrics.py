@@ -29,6 +29,7 @@ class Metrics:
         self.blocks_used = gauge("kv_blocks_used", "KV blocks referenced by a sequence")
         self.blocks_cached = gauge("kv_blocks_cached", "KV blocks holding a reusable prefix")
         self.blocks_total = gauge("kv_blocks_total", "KV blocks in the pool")
+        self.gpu_memory = gauge("gpu_memory_peak_bytes", "Most GPU memory ever reserved")
         self.preemptions = counter("preemptions", "Sequences evicted for lack of blocks")
         self.prompt_tokens = counter("prompt_tokens", "Prompt tokens of admitted requests")
         self.cached_tokens = counter("prefix_cache_hit_tokens", "Prompt tokens served from cache")
