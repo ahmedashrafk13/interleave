@@ -35,6 +35,11 @@ def grouped(runs: list[Run], *keys: str) -> dict[tuple[Any, ...], list[Run]]:
     return out
 
 
+def repeats(groups: dict[tuple[Any, ...], list[Run]]) -> str:
+    sizes = sorted({len(group) for group in groups.values()})
+    return f"\nRuns per row: {' or '.join(map(str, sizes))}. "
+
+
 def column(runs: list[Run], key: str, digits: int = 2, scale: float = 1) -> str:
     return spread([run[key] for run in runs], digits, scale)
 
@@ -145,16 +150,19 @@ def quality() -> str:
 
 def sweep() -> str:
     runs = load("sweep")["runs"]
-    order = {"sequential": 0, "static": 1, "continuous": 2}
-    groups = sorted(
-        grouped(runs, "rate", "policy").items(), key=lambda g: (g[0][0], order[g[0][1]])
-    )
-    rows = [[f"{rate:g}", policy, *latency(group)] for (rate, policy), group in groups]
-    return table(["req/s", "policy", *LATENCY_HEADER], rows) + "\n" + conditions(runs)
+    groups = grouped(runs, "rate", "policy")
+    rows = [
+        [f"{rate:g}", policy, *latency(groups[rate, policy])]
+        for rate in sorted({run["rate"] for run in runs})
+        for policy in ("sequential", "static", "continuous")
+        if (rate, policy) in groups
+    ]
+    return table(["req/s", "policy", *LATENCY_HEADER], rows) + repeats(groups) + conditions(runs)
 
 
 def ablation(name: str) -> str:
     data = load(name)
+    groups = grouped(data["runs"], "variant")
     rows = [
         [
             variant,
@@ -162,31 +170,35 @@ def ablation(name: str) -> str:
             column(group, "cached_prompt_fraction", 0, 100) + "%",
             column(group, "preemptions", 0),
         ]
-        for (variant,), group in grouped(data["runs"], "variant").items()
+        for (variant,), group in groups.items()
     ]
     header = ["variant", *LATENCY_HEADER, "prompt tokens from cache", "preemptions"]
-    return table(header, rows) + "\n" + conditions(data["runs"])
+    return table(header, rows) + repeats(groups) + conditions(data["runs"])
 
 
 def offline() -> str:
     data = load("offline")
+    groups = grouped(data["runs"], "case")
     rows = [
         [
             case.partition("/")[2],
             column(group, "tokens_per_second", 1),
             column(group, "acceptance", 0, 100) + "%" if "acceptance" in group[0] else "",
         ]
-        for (case,), group in grouped(data["runs"], "case").items()
+        for (case,), group in groups.items()
     ]
     header = ["case", "tokens/s", "draft tokens accepted"]
-    return table(header, rows) + "\n" + conditions(data["runs"])
+    return table(header, rows) + repeats(groups) + conditions(data["runs"])
 
 
 def llamacpp() -> str:
     data = load("llamacpp")
-    rows = [[n, *latency(group)] for (n,), group in grouped(data["runs"], "server").items()]
-    note = f"\nllama.cpp {data['llama_cpp']}, {data['rate']:g} requests per second.\n\n"
-    return table(["server", *LATENCY_HEADER], rows) + note + conditions(data["runs"])
+    groups = grouped(data["runs"], "server")
+    rows = [[name, *latency(group)] for (name,), group in groups.items()]
+    note = f"\nllama.cpp {data['llama_cpp']}, {data['rate']:g} requests per second.\n"
+    return (
+        table(["server", *LATENCY_HEADER], rows) + note + repeats(groups) + conditions(data["runs"])
+    )
 
 
 SECTIONS = [
