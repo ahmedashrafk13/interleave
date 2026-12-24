@@ -82,15 +82,13 @@ options, including `--adapter NAME=PATH` for LoRA adapters, which then appear as
 
 ```mermaid
 flowchart TD
-    client[HTTP clients] <--> server["server.py<br>OpenAI API, SSE"]
-    server <-->|inbox, one callback per iteration| engine["engine.py<br>one thread"]
-    engine --> scheduler["scheduler.py<br>who computes what next"]
-    scheduler --> blocks["blocks.py<br>block ids, refcounts, prefix map"]
+    server["server.py<br>HTTP clients, OpenAI API"] <--> engine["engine.py<br>one thread"]
+    engine --> scheduler["scheduler.py<br>who computes next"]
     engine --> runner["runner.py<br>plan to tensors"]
-    runner --> model["model.py<br>decoder, attention"]
-    model <--> cache["kv_cache.py<br>paged tensors"]
     engine --> sampling["sampling.py<br>top-p, seeds"]
-    engine --> constrain["constrain/<br>schema, DFA, token masks"]
+    engine --> constrain["constrain/<br>schemas, masks"]
+    scheduler --> blocks["blocks.py<br>block ids, prefix map"]
+    runner --> model["model.py, kv_cache.py<br>decoder, paged tensors"]
 ```
 
 Each iteration, the scheduler picks at most 256 tokens: one for every running request, then chunks
