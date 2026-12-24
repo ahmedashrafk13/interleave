@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
-from interleave.async_engine import AsyncEngine
+from interleave.async_engine import AsyncEngine, EngineDead
 from interleave.constrain import schema_to_regex
 from interleave.engine import Engine, Output
 from interleave.request import FinishReason, SamplingParams
@@ -189,6 +189,8 @@ def create_app(engine: Engine, model_name: str, default_max_tokens: int = 512) -
             first = await _unless_disconnected(anext(outputs), http)
         except QueueFull as error:
             raise HTTPException(429, str(error), {"Retry-After": "1"}) from error
+        except EngineDead as error:
+            raise HTTPException(503, str(error)) from error
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
         except _Disconnected:
