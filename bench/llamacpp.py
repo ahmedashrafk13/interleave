@@ -55,7 +55,9 @@ def main() -> None:
             if missing or (name, repeat) in done:
                 continue
             with start() as server:
-                asyncio.run(replay(server.port, "qwen", poisson_jobs(text, 4, 8, seed=999)))
+                # The Vulkan driver compiles a pipeline when it first meets a batch size, which can
+                # take tens of seconds. The warm-up is as heavy as the measurement to get past it.
+                asyncio.run(replay(server.port, "qwen", poisson_jobs(text, 8, 64, seed=999)))
                 with Monitor([server.pid]) as monitor:
                     results = asyncio.run(replay(server.port, "qwen", jobs))
             summary = summarize(results)
