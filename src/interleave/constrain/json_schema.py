@@ -11,10 +11,12 @@ import json
 from typing import Any
 
 from interleave.constrain.errors import GrammarError
+from interleave.constrain.regex import without_characters
 
 Schema = dict[str, Any]
 
 _CHAR = r'(?:[^"\\\x00-\x1f\x7f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))'
+_NEEDS_ESCAPE = [(0x00, 0x1F), (0x22, 0x22), (0x5C, 0x5C)]
 _INTEGER = r"-?(?:0|[1-9][0-9]{0,15})"
 _NUMBER = _INTEGER + r"(?:\.[0-9]{1,15})?(?:[eE][+-]?[0-9]{1,3})?"
 _COMMA = ", ?"
@@ -115,8 +117,10 @@ class _Translator:
         if "pattern" in schema:
             if "minLength" in schema or "maxLength" in schema:
                 raise GrammarError("pattern cannot be combined with minLength or maxLength")
-            pattern = schema["pattern"].removeprefix("^").removesuffix("$")
-            return f'"(?:{pattern})"'
+            # A quote or a control character would need escaping, and then the escaped text would
+            # no longer match the pattern. Leaving them out keeps both the JSON and the pattern
+            # valid.
+            return f'"{without_characters(schema["pattern"], _NEEDS_ESCAPE)}"'
         low = schema.get("minLength", 0)
         high = schema.get("maxLength", "")
         return f'"{_CHAR}{{{low},{high}}}"'

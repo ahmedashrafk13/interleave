@@ -151,6 +151,14 @@ SCHEMAS = {
         "maxItems": 3,
     },
     "possibly empty array": {"type": "array", "items": {"const": "é"}, "maxItems": 2},
+    "patterns that could break out of the string": {
+        "type": "object",
+        "properties": {
+            "any": {"type": "string", "pattern": "^.{0,6}$"},
+            "not a": {"type": "string", "pattern": "[^a]{1,4}|\\W😀?"},
+        },
+        "required": ["any", "not a"],
+    },
     "type list": {"type": ["boolean", "null"]},
 }
 
@@ -185,6 +193,7 @@ def test_every_subset_of_optional_fields_is_accepted(value: dict[str, bool]) -> 
         {"$ref": "#/$defs/missing"},
         {"$defs": {"n": {"type": "array", "items": {"$ref": "#/$defs/n"}}}, "$ref": "#/$defs/n"},
         {"enum": []},
+        {"type": "string", "pattern": 'a"b'},
         {},
     ],
 )

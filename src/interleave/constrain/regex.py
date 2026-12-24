@@ -199,6 +199,43 @@ class _Parser:
         return negate(out) if inverted else sorted(out)
 
 
+def without_characters(pattern: str, excluded: Ranges) -> str:
+    """Rewrite a pattern so that no match contains any of the excluded characters."""
+    return _to_text(_restrict(_Parser(pattern).parse(), negate(excluded)))
+
+
+def _restrict(node: Node, allowed: Ranges) -> Node:
+    if isinstance(node, Chars):
+        ranges = [
+            (max(a, lo), min(b, hi))
+            for a, b in node.ranges
+            for lo, hi in allowed
+            if max(a, lo) <= min(b, hi)
+        ]
+        if not ranges:
+            raise GrammarError("pattern requires a character that is not allowed here")
+        return Chars(tuple(ranges))
+    if isinstance(node, Concat):
+        return Concat(tuple(_restrict(part, allowed) for part in node.parts))
+    if isinstance(node, Union):
+        return Union(tuple(_restrict(option, allowed) for option in node.options))
+    return Repeat(_restrict(node.item, allowed), node.low, node.high)
+
+
+def _to_text(node: Node) -> str:
+    if isinstance(node, Chars):
+        return "[" + "".join(f"{_quote(lo)}-{_quote(hi)}" for lo, hi in node.ranges) + "]"
+    if isinstance(node, Concat):
+        return "(?:" + "".join(map(_to_text, node.parts)) + ")"
+    if isinstance(node, Union):
+        return "(?:" + "|".join(map(_to_text, node.options)) + ")"
+    return f"(?:{_to_text(node.item)}){{{node.low},{'' if node.high is None else node.high}}}"
+
+
+def _quote(code: int) -> str:
+    return f"\\u{code:04x}" if code <= 0xFFFF else chr(code)
+
+
 def utf8_sequences(lo: int, hi: int) -> list[list[tuple[int, int]]]:
     """Cover the code points lo..hi with sequences of byte ranges.
 
