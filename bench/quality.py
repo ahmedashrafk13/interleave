@@ -26,13 +26,15 @@ from interleave.runner import ModelRunner
 from interleave.scheduler import ScheduledTokens, StepPlan
 from server import prioritize
 
-# int8 and int4 weights are expanded to fp32 for the matrix product.
+# int8 and int4 weights are expanded to the given dtype for the matrix product. Embeddings and the
+# output head are not quantized, so that dtype also decides their size.
 SCHEMES: dict[str, tuple[torch.dtype, Quantization]] = {
     "fp32": (torch.float32, "none"),
     "fp16": (torch.float16, "none"),
     "bf16": (torch.bfloat16, "none"),
     "int8": (torch.float32, "int8"),
     "int4": (torch.float32, "int4"),
+    "int4, bf16": (torch.bfloat16, "int4"),
 }
 BASE = "fp32"
 WINDOW = 512

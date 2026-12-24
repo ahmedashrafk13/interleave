@@ -82,6 +82,7 @@ def sweep() -> None:
         axis.minorticks_off()
         if log:
             axis.set_yscale("log")
+            axis.yaxis.set_major_formatter("{x:g}")
         else:
             axis.set_ylim(bottom=0)
         axis.grid(axis="y", color=PAPER_GREY, linewidth=0.6)
