@@ -138,9 +138,9 @@ def quality() -> str:
     ]  # fmt: skip
     note = (
         f"\n{data['windows']} windows of {data['window_tokens']} WikiText-2 tokens and "
-        f"{data['questions']} questions, paired bootstrap.\n"
+        f"{data['questions']} questions, paired bootstrap.\n\n"
     )
-    return table(header, rows) + note
+    return table(header, rows) + note + conditions(list(data["schemes"].values()))
 
 
 def sweep() -> str:

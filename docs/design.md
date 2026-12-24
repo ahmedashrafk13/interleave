@@ -76,8 +76,8 @@ vLLM avoids the second case by recomputing the whole last block, and has no copy
 current prefix cache. Copying costs one block copy and saves up to 15 tokens of prefill.
 
 **Reading.** Without a custom kernel, attention cannot follow a block table. The runner gathers
-each sequence's blocks into contiguous memory on every layer. For this model that is 12 KB per
-token in fp16, small next to the weights that each iteration reads anyway. For a larger model or
+each sequence's blocks into contiguous memory on every layer. For this model that is 24 KB per
+token in fp32, small next to the weights that each iteration reads anyway. For a larger model or
 long contexts this copy would dominate, and a paged attention kernel, as in vLLM, would be needed.
 
 ## Batching different things together
@@ -105,6 +105,23 @@ Speculation uses prompt lookup: the last two or three tokens are searched for in
 and what followed them is proposed. The model scores the whole draft in one pass, and each
 position is sampled as usual. Draft tokens are kept up to the first one that differs from the
 sample. No acceptance probability is involved, so the output distribution is exactly the model's.
+
+## Number formats
+
+The model computes in one dtype, and `--quantization` changes only how the weights of the
+attention and MLP projections are stored. int8 keeps one scale per output row. int4 keeps one per
+group of 32 weights and packs two weights into a byte. Both are expanded to the compute dtype just
+before each matrix product, so they save memory and cost time. Fast quantized inference needs
+kernels that work on the packed weights directly, as in llama.cpp.
+
+fp16 is the usual choice for serving, but not on every GPU. The GTX 1650 has no tensor cores, and
+PyTorch's fp16 matrix product on it takes several times as long as fp32 for a chunk of 256 tokens
+(`results/matmul.json`). When no `--dtype` is given on a GPU, the server times one product in each
+format at start-up and takes the faster one. fp32 doubles the memory for weights and KV blocks.
+
+Windows adds a trap: when GPU memory runs out, the driver moves some of it to system memory instead
+of failing, and everything becomes many times slower. The engine therefore limits itself to 90% of
+the card, so that running out is an error.
 
 ## Constrained decoding
 

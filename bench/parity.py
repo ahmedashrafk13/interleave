@@ -19,6 +19,7 @@ from interleave.config import EngineConfig
 from interleave.engine import DTYPES, Engine
 from interleave.request import Request, SamplingParams
 from interleave.tokenizer import Tokenizer
+from server import prioritize
 
 NEW_TOKENS = 64
 
@@ -89,6 +90,7 @@ def main() -> None:
     parser.add_argument("--prompts", type=int, default=50)
     parser.add_argument("--dtypes", nargs="+", choices=list(DTYPES), default=["fp32", "fp16"])
     args = parser.parse_args()
+    prioritize()
     inputs = prompts(args.prompts)
     torch.cuda.set_per_process_memory_fraction(0.9)
     path = RESULTS / "parity.json"

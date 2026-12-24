@@ -1,0 +1,36 @@
+{
+ "environment": {
+  "date": "2026-12-24",
+  "commit": "0814851",
+  "os": "Windows-10",
+  "cpu": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+  "python": "3.11.0",
+  "torch": "2.7.1+cu118",
+  "gpu": "NVIDIA GeForce GTX 1650 with Max-Q Design"
+ },
+ "new_tokens": 64,
+ "fp32": {
+  "peak_gpu_mb": 3007.3,
+  "note": "end-of-text tokens are excluded on both sides",
+  "alone_vs_transformers": {
+   "prompts": 50,
+   "identical": 50,
+   "divergences": [],
+   "largest_gap_at_divergence": null
+  },
+  "batch16_vs_transformers": {
+   "prompts": 50,
+   "identical": 50,
+   "divergences": [],
+   "largest_gap_at_divergence": null
+  },
+  "batch16_vs_alone": 50,
+  "transformers_top2_gap": {
+   "p1": 0.024452857971191403,
+   "p5": 0.11721496582031248,
+   "p50": 1.5901927947998047,
+   "exact_ties": 0,
+   "steps": 3200
+  }
+ }
+}

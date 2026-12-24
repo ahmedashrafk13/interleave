@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import json
 import math
 import time
 from typing import Any
@@ -16,13 +17,14 @@ from typing import Any
 import numpy as np
 import torch
 
-from common import DATA, MODEL, Monitor, environment, peak_gpu_mb, save
+from common import DATA, MODEL, RESULTS, Monitor, environment, peak_gpu_mb, save
 from interleave.config import EngineConfig, Quantization
 from interleave.engine import Engine
 from interleave.model import weight_bytes
 from interleave.request import Request, SamplingParams, Sequence
 from interleave.runner import ModelRunner
 from interleave.scheduler import ScheduledTokens, StepPlan
+from server import prioritize
 
 # int8 and int4 weights are expanded to fp32 for the matrix product.
 SCHEMES: dict[str, tuple[torch.dtype, Quantization]] = {
@@ -119,6 +121,41 @@ def bootstrap(per_item: np.ndarray, seed: int = 0, rounds: int = 10_000) -> list
     return [float(low), float(high)]
 
 
+def measure(engine: Engine, args: argparse.Namespace) -> dict[str, Any]:
+    corpus = wikitext(engine)
+    speeds = {
+        str(batch): [decode_speed(engine, corpus, batch) for _ in range(args.speed_repeats)]
+        for batch in (1, 8)
+    }
+    prefill = [prefill_speed(engine, corpus) for _ in range(args.speed_repeats)]
+    windows = [corpus[i * WINDOW : (i + 1) * WINDOW] for i in range(args.windows)]
+    losses = [round(token_losses(engine.runner, w).mean().item(), 5) for w in windows]
+    correct = arc_correct(engine, args.questions)
+    return {
+        "weights_mb": weight_bytes(engine.runner.model) / 1e6,
+        "peak_gpu_mb": peak_gpu_mb(),
+        "decode_tokens_per_second": speeds,
+        "prefill_tokens_per_second": prefill,
+        "perplexity": math.exp(np.mean(losses)),
+        "arc_easy_accuracy": float(np.mean(correct)),
+        "window_losses": losses,
+        "arc_easy_correct": "".join(str(int(c)) for c in correct),
+    }
+
+
+def against_base(result: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
+    gap = np.subtract(result["window_losses"], base["window_losses"])
+    change = np.subtract(
+        *(np.array(list(r["arc_easy_correct"]), dtype=float) for r in (result, base))
+    )
+    return {
+        "perplexity_ratio": math.exp(gap.mean()),
+        "perplexity_ratio_ci95": [math.exp(x) for x in bootstrap(gap)],
+        "accuracy_change": float(change.mean()),
+        "accuracy_change_ci95": bootstrap(change),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--windows", type=int, default=100)
@@ -126,58 +163,37 @@ def main() -> None:
     parser.add_argument("--speed-repeats", type=int, default=5)
     args = parser.parse_args()
 
+    prioritize()
+    path = RESULTS / "quality.json"
     schemes: dict[str, Any] = {}
-    losses: dict[str, np.ndarray] = {}
-    correct: dict[str, np.ndarray] = {}
-    with Monitor() as monitor:
-        for scheme, (dtype, quantization) in SCHEMES.items():
-            config = EngineConfig(
-                num_blocks=1024, block_size=BLOCK, max_model_len=2048, prefix_caching=False
-            )
-            engine = Engine.from_pretrained(MODEL, config, dtype=dtype, quantization=quantization)
-            gc.collect()
-            torch.cuda.empty_cache()
-            size = weight_bytes(engine.runner.model)
-            corpus = wikitext(engine)
-            speeds = {
-                batch: [decode_speed(engine, corpus, batch) for _ in range(args.speed_repeats)]
-                for batch in (1, 8)
-            }
-            prefill = [prefill_speed(engine, corpus) for _ in range(args.speed_repeats)]
-            windows = [corpus[i * WINDOW : (i + 1) * WINDOW] for i in range(args.windows)]
-            losses[scheme] = np.array(
-                [token_losses(engine.runner, w).mean().item() for w in windows]
-            )
-            correct[scheme] = np.array(arc_correct(engine, args.questions), dtype=float)
-            schemes[scheme] = {
-                "weights_mb": size / 1e6,
-                "peak_gpu_mb": peak_gpu_mb(),
-                "perplexity": math.exp(losses[scheme].mean()),
-                "arc_easy_accuracy": correct[scheme].mean(),
-                "decode_tokens_per_second": {str(b): v for b, v in speeds.items()},
-                "prefill_tokens_per_second": prefill,
-            }
-            if scheme != BASE:
-                gap = losses[scheme] - losses[BASE]
-                schemes[scheme]["perplexity_ratio"] = math.exp(gap.mean())
-                schemes[scheme]["perplexity_ratio_ci95"] = [math.exp(x) for x in bootstrap(gap)]
-                drop = correct[scheme] - correct[BASE]
-                schemes[scheme]["accuracy_change"] = drop.mean()
-                schemes[scheme]["accuracy_change_ci95"] = bootstrap(drop)
-            print(scheme, schemes[scheme])
-            del engine
-    save(
-        "quality",
-        {
+    if path.exists():
+        schemes = json.loads(path.read_text(encoding="utf-8"))["schemes"]
+    for name, (dtype, quantization) in SCHEMES.items():
+        if name in schemes:
+            continue
+        config = EngineConfig(
+            num_blocks=512, block_size=BLOCK, max_model_len=2048, prefix_caching=False
+        )
+        engine = Engine.from_pretrained(MODEL, config, dtype=dtype, quantization=quantization)
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats()
+        with Monitor() as monitor:
+            result = measure(engine, args)
+        if name != BASE:
+            result |= against_base(result, schemes[BASE])
+        schemes[name] = {**result, "machine": monitor.summary()}
+        hidden = ("window_losses", "arc_easy_correct", "machine")
+        print(name, {k: v for k, v in schemes[name].items() if k not in hidden}, flush=True)
+        payload = {
             "environment": environment(),
             "windows": args.windows,
             "window_tokens": WINDOW,
             "questions": args.questions,
-            "machine": monitor.summary(),
             "schemes": schemes,
-            "window_losses": {k: v.round(5).tolist() for k, v in losses.items()},
-        },
-    )
+        }
+        save("quality", payload)
+        del engine
 
 
 if __name__ == "__main__":
