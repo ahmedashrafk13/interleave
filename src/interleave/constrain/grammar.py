@@ -39,7 +39,8 @@ class TokenTable:
         while active:
             depth = len(self.levels)
             nodes: dict[int, int] = {}
-            following, ends = [], []
+            following: list[tuple[int, int]] = []
+            ends: list[tuple[int, int]] = []
             for token, parent in active:
                 data = token_bytes[token]
                 node = nodes.setdefault(parent * 256 + data[depth], len(nodes))

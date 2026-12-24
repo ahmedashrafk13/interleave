@@ -38,7 +38,8 @@ def main() -> None:
     grammar = TokenGrammar(schema_to_regex(SCHEMA), table)
     compile_ms = clock() - start
 
-    first, again = [], []
+    first: list[float] = []
+    again: list[float] = []
     state = grammar.start
     for token in [*tokenizer.encode(TEXT), None]:
         for bucket in (first, again):

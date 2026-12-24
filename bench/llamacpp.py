@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 
 from common import ROOT, Monitor, environment, load_runs, save
 from loadgen import poisson_jobs, raw, replay, summarize
-from server import interleave_server, prioritize, running
+from server import Server, interleave_server, prioritize, running
 from sweep import corpus
 
 PORT = 8012
@@ -37,7 +39,7 @@ def main() -> None:
     args = parser.parse_args()
     prioritize()
     text = corpus()
-    servers = {
+    servers: dict[str, Callable[[], AbstractContextManager[Server]]] = {
         "interleave fp32": lambda: interleave_server("--dtype", "fp32"),
         "interleave int4": lambda: interleave_server("--dtype", "fp32", "--quantization", "int4"),
         "llama.cpp fp16": lambda: running(llama_command("fp16"), PORT, "llama"),
