@@ -1,0 +1,77 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The CPU build of PyTorch is a tenth of the size of the default Linux wheel.
+  PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
+  HF_HUB_OFFLINE: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: "**/requirements-ci.txt"
+      - run: pip install -r requirements-ci.txt && pip install --no-deps -e .
+      - run: ruff format --check .
+      - run: ruff check .
+      - run: mypy
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.12", suite: "tests/test_blocks.py tests/test_scheduler.py tests/test_constrain.py tests/test_text.py" }
+          - { python: "3.12", suite: "tests/test_engine.py tests/test_quant.py" }
+          - { python: "3.12", suite: "tests/test_model.py tests/test_server.py" }
+          - { python: "3.11", suite: "tests" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: "**/requirements-ci.txt"
+      - run: pip install -r requirements-ci.txt && pip install --no-deps -e .
+      - run: pytest ${{ matrix.suite }} --durations=5
+
+  quickstart:
+    # The commands from the README, on a machine that has never seen the project.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: "**/requirements-ci.txt"
+      - run: pip install .
+      - run: interleave tiny-model /tmp/tiny
+      - name: serve and query
+        run: |
+          interleave serve /tmp/tiny --name tiny &
+          for _ in $(seq 60); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf localhost:8000/v1/chat/completions -H 'content-type: application/json' -d '{
+            "model": "tiny", "seed": 1, "messages": [{"role": "user", "content": "hi"}],
+            "response_format": {"type": "json_schema", "json_schema": {"name": "s", "schema":
+              {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}}}
+          }' | tee reply.json
+          python -c "import json; r = json.load(open('reply.json')); print(json.loads(r['choices'][0]['message']['content'])['ok'])"
+          curl -sf localhost:8000/metrics | grep interleave_generated_tokens_total

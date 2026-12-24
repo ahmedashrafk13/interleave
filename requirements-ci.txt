@@ -1,0 +1,18 @@
+# Pinned so that a CI failure means the code changed, not a dependency.
+torch==2.16.0
+numpy==2.4.6
+safetensors==0.8.0
+tokenizers==0.23.3
+jinja2==3.1.6
+fastapi==0.168.4
+uvicorn==0.58.0
+prometheus-client==0.27.0
+pytest==9.2.0
+hypothesis==6.177.3
+httpx==0.29.0
+transformers==5.27.1
+peft==0.22.0
+jsonschema==4.26.0
+psutil==7.2.2
+ruff==0.17.8
+mypy==2.5.0
