@@ -11,6 +11,7 @@ whole output. Lookaround, backreferences and lazy quantifiers are rejected.
 from __future__ import annotations
 
 import itertools
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import numpy as np
@@ -241,13 +242,15 @@ class _Nfa:
         """Add `node` after state `start` and return the state reached once it has matched."""
         if isinstance(node, Chars):
             end = self.state()
-            for lo, hi in node.ranges:
-                for sequence in utf8_sequences(lo, hi):
-                    at = start
-                    for i, (a, b) in enumerate(sequence):
-                        to = end if i == len(sequence) - 1 else self.state()
-                        self.edges[at].append((a, b, to))
-                        at = to
+            sequences = [s for lo, hi in node.ranges for s in utf8_sequences(lo, hi)]
+            if not sequences:
+                raise GrammarError("a character class matches nothing")
+            for sequence in sequences:
+                at = start
+                for i, (a, b) in enumerate(sequence):
+                    to = end if i == len(sequence) - 1 else self.state()
+                    self.edges[at].append((a, b, to))
+                    at = to
             return end
         if isinstance(node, Concat):
             for part in node.parts:
@@ -275,7 +278,7 @@ class _Nfa:
         self.eps[start].append(end)
         return end
 
-    def closure(self, states: set[int]) -> frozenset[int]:
+    def closure(self, states: Collection[int]) -> frozenset[int]:
         seen, stack = set(states), list(states)
         while stack:
             for to in self.eps[stack.pop()]:
@@ -287,7 +290,12 @@ class _Nfa:
 
 @dataclass(frozen=True)
 class Dfa:
-    """`table[state, byte]` is the next state. State 0 is dead: nothing can match from there."""
+    """`table[state, byte]` is the next state. State 0 is dead: nothing can match from there.
+
+    Every other state can still reach a match. That holds by construction, because no part of a
+    pattern is allowed to match nothing at all, and it is what lets a mask promise that the output
+    so far can be completed.
+    """
 
     table: np.ndarray
     accepting: np.ndarray
@@ -317,6 +325,7 @@ def compile_regex(pattern: str) -> Dfa:
     rows = [np.zeros(256, dtype=np.int32)]
     accepting = [False]
     queue = [first]
+    closures: dict[frozenset[int], frozenset[int]] = {}
     for current in queue:  # grows while we iterate
         accepting.append(end in current)
         row = np.zeros(256, dtype=np.int32)
@@ -324,10 +333,10 @@ def compile_regex(pattern: str) -> Dfa:
         # Within a segment between two range boundaries every byte behaves the same.
         cuts = sorted({lo for lo, _, _ in edges} | {hi + 1 for _, hi, _ in edges})
         for lo, stop in itertools.pairwise(cuts):
-            targets = {to for a, b, to in edges if a <= lo <= b}
+            targets = frozenset(to for a, b, to in edges if a <= lo <= b)
             if not targets:
                 continue
-            closed = nfa.closure(targets)
+            closed = closures.get(targets) or closures.setdefault(targets, nfa.closure(targets))
             if closed not in ids:
                 if len(ids) >= MAX_DFA_STATES:
                     raise GrammarError(f"pattern needs more than {MAX_DFA_STATES} states")
@@ -336,17 +345,4 @@ def compile_regex(pattern: str) -> Dfa:
             row[lo:stop] = ids[closed]
         rows.append(row)
 
-    table = np.stack(rows)
-    final = np.array(accepting)
-    # Send states from which no match is reachable to the dead state, so that a token is allowed
-    # only if the output can still be completed.
-    alive = final.copy()
-    while True:
-        grown = alive | alive[table].any(1)
-        if (grown == alive).all():
-            break
-        alive = grown
-    table[~alive[table]] = 0
-    if not alive[1]:
-        raise GrammarError("pattern can never match")
-    return Dfa(table, final, start=1)
+    return Dfa(np.stack(rows), np.array(accepting), start=1)

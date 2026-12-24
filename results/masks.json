@@ -1,0 +1,24 @@
+{
+ "environment": {
+  "date": "2026-12-24",
+  "commit": "19044bb",
+  "os": "Windows-10",
+  "cpu": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+  "python": "3.11.0",
+  "torch": "2.16.0+cpu"
+ },
+ "vocabulary": 151651,
+ "token_bytes": 976070,
+ "trie_nodes": 333080,
+ "table_ms": 1009.4,
+ "compile_ms": 145.3,
+ "dfa_states": 5384,
+ "first_visit_ms": {
+  "median": 0.9218499977141619,
+  "max": 7.953900000080466
+ },
+ "cached_ms": {
+  "median": 0.02589999884366989,
+  "max": 0.2978999987244606
+ }
+}

@@ -35,6 +35,16 @@ def test_agrees_with_python_re(pattern: str, text: str) -> None:
     assert compile_regex(pattern).matches(text) == expected
 
 
+@settings(max_examples=100)
+@given(pattern=patterns)
+def test_every_live_state_can_reach_a_match(pattern: str) -> None:
+    dfa = compile_regex(pattern)
+    alive = dfa.accepting.copy()
+    for _ in range(len(alive)):
+        alive |= alive[dfa.table].any(1)
+    assert alive[1:].all() and not alive[0]
+
+
 @pytest.mark.parametrize(
     ("lo", "hi"),
     [(0, 0x10FFFF), (0x7F, 0x80), (0x7FF, 0x800), (0xD700, 0xE001), (0xFFFF, 0x10000), (0xE9, 0xE9),
@@ -59,7 +69,21 @@ def test_utf8_ranges_cover_exactly_the_code_points(lo: int, hi: int) -> None:
 
 @pytest.mark.parametrize(
     "pattern",
-    ["(", "a)", "[a", "a{2,1}", "a{9999}", "a*?", "(?=a)", r"\b", r"\1", "*a", "[]", "(?P<x>a)"],
+    [
+        "(",
+        "a)",
+        "[a",
+        "a{2,1}",
+        "a{9999}",
+        "a*?",
+        "(?=a)",
+        r"\b",
+        r"\1",
+        "*a",
+        "[]",
+        r"[^\s\S]",
+        "(?P<x>a)",
+    ],
 )
 def test_unsupported_patterns_are_refused(pattern: str) -> None:
     with pytest.raises(GrammarError):

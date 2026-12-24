@@ -2,8 +2,8 @@
 
 For a DFA state, a token is allowed if feeding all of its bytes does not reach the dead state.
 Checking the vocabulary of Qwen2.5 (about 150k tokens) one token at a time is slow in Python, so
-the walk is done column by column with numpy: byte 0 of every token, then byte 1, and so on. Masks
-are built when a state is first visited and then cached.
+the vocabulary is stored as a trie and walked one level at a time with numpy: all first bytes, then
+all second bytes, and so on. Masks are built when a state is first visited and then cached.
 """
 
 from __future__ import annotations
@@ -20,7 +20,11 @@ MAX_CACHED_MASKS = 2048
 
 
 class TokenTable:
-    """The byte string of every token, stored as columns with the longest tokens first."""
+    """The byte strings of all tokens as a trie, one pair of arrays per level.
+
+    Tokens share prefixes, so the trie of Qwen2.5 has about a third as many nodes as the tokens
+    have bytes.
+    """
 
     def __init__(self, token_bytes: list[bytes], vocab_size: int, eos_ids: tuple[int, ...]) -> None:
         if vocab_size < len(token_bytes):
@@ -29,24 +33,32 @@ class TokenTable:
         self.vocab_size = vocab_size
         self.eos_ids = eos_ids
         # Special tokens have no text and may never appear inside constrained output.
-        usable = [i for i, b in enumerate(token_bytes) if b]
-        usable.sort(key=lambda i: -len(token_bytes[i]))
-        self.ids = np.array(usable, dtype=np.int64)
-        lengths = np.array([len(token_bytes[i]) for i in usable])
-        self.columns = []
-        for column in range(int(lengths[0]) if usable else 0):
-            count = int((lengths > column).sum())
-            data = bytes(token_bytes[i][column] for i in usable[:count])
-            self.columns.append(np.frombuffer(data, dtype=np.uint8))
+        active = [(token, 0) for token, data in enumerate(token_bytes) if data]
+        self.levels: list[tuple[np.ndarray, np.ndarray]] = []  # (parent node, byte) per node
+        self.ends: list[tuple[np.ndarray, np.ndarray]] = []  # (token, node) for tokens ending here
+        while active:
+            depth = len(self.levels)
+            nodes: dict[int, int] = {}
+            following, ends = [], []
+            for token, parent in active:
+                data = token_bytes[token]
+                node = nodes.setdefault(parent * 256 + data[depth], len(nodes))
+                (ends if len(data) == depth + 1 else following).append((token, node))
+            keys = np.fromiter(nodes, dtype=np.int64, count=len(nodes))
+            self.levels.append((keys // 256, keys % 256))
+            pairs = np.array(ends, dtype=np.int64).reshape(-1, 2)
+            self.ends.append((pairs[:, 0], pairs[:, 1]))
+            active = following
 
     def allowed(self, dfa: Dfa, state: int) -> np.ndarray:
         flat = dfa.table.reshape(-1)
-        states = np.full(len(self.ids), state, dtype=np.int32)
-        for column in self.columns:
-            count = len(column)
-            states[:count] = flat[states[:count] * 256 + column]
+        states = np.array([state], dtype=np.int32)
         mask = np.zeros(self.vocab_size, dtype=bool)
-        mask[self.ids[states != 0]] = True
+        for (parents, data), (tokens, nodes) in zip(self.levels, self.ends, strict=True):
+            states = flat[states[parents] * 256 + data]
+            mask[tokens] = states[nodes] != 0
+            if not states.any():
+                break
         if dfa.accepting[state]:
             mask[list(self.eos_ids)] = True
         return mask
