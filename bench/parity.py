@@ -2,18 +2,19 @@
 
 For every prompt, transformers generates greedily and records the gap between its two best logits
 at each step. Interleave then generates for the same prompt, alone and inside a full batch. Where
-the outputs part ways, the gap at that step says whether the choice was a coin flip in fp16 or a
-real disagreement.
+the outputs part ways, the gap at that step says whether the choice was a rounding-sized coin flip
+or a real disagreement. One dtype takes several minutes, so results are saved after each.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from typing import Any
 
 import torch
 
-from common import DATA, MODEL, environment, peak_gpu_mb, percentile, save
+from common import DATA, MODEL, RESULTS, environment, peak_gpu_mb, percentile, save
 from interleave.config import EngineConfig
 from interleave.engine import DTYPES, Engine
 from interleave.request import Request, SamplingParams
@@ -85,12 +86,16 @@ def compare(expected: list[dict[str, Any]], actual: list[list[int]]) -> dict[str
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prompts", type=int, default=100)
-    count = parser.parse_args().prompts
-    inputs = prompts(count)
+    parser.add_argument("--prompts", type=int, default=50)
+    parser.add_argument("--dtypes", nargs="+", choices=list(DTYPES), default=["fp32", "fp16"])
+    args = parser.parse_args()
+    inputs = prompts(args.prompts)
     torch.cuda.set_per_process_memory_fraction(0.9)
-    payload: dict[str, Any] = {"environment": environment(), "new_tokens": NEW_TOKENS}
-    for name, dtype in DTYPES.items():
+    path = RESULTS / "parity.json"
+    payload: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    payload |= {"environment": environment(), "new_tokens": NEW_TOKENS}
+    for name in args.dtypes:
+        dtype = DTYPES[name]
         expected = reference(inputs, dtype)
         gaps = [g for r in expected for g in r["gaps"]]
         config = EngineConfig(num_blocks=2048, max_model_len=1024, max_num_seqs=16)
@@ -127,7 +132,7 @@ def main() -> None:
         print(name, {k: v for k, v in payload[name].items() if k != "note"})
         del engine, original, run
         torch.cuda.empty_cache()
-    save("parity", payload)
+        save("parity", payload)
 
 
 if __name__ == "__main__":

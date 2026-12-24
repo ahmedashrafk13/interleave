@@ -64,19 +64,19 @@ def conditions(runs: list[Run]) -> str:
         )
 
     clock, heat, other = map(across, ("gpu_clock_mhz", "gpu_temp_c", "cpu_other"))
-    peak = max(run["peak_gpu_mb"] for run in runs)
+    peaks = [run["peak_gpu_mb"] for run in runs if "peak_gpu_mb" in run]
+    memory = f" Peak GPU memory {max(peaks):.0f} MB." if peaks else ""
     return (
         f"GPU clock {clock[1]:.0f} MHz (lowest sample {clock[0]:.0f}), "
         f"up to {heat[2]:.0f} C. Median CPU load from other programs {other[1]:.0f}% "
-        f"(per-second samples from {other[0]:.0f}% to {other[2]:.0f}%). "
-        f"Peak GPU memory {peak:.0f} MB.\n"
+        f"(per-second samples from {other[0]:.0f}% to {other[2]:.0f}%).{memory}\n"
     )
 
 
 def parity() -> str:
     data = load("parity")
     rows = []
-    for dtype in ("fp32", "fp16", "bf16"):
+    for dtype in (name for name in ("fp32", "fp16", "bf16") if name in data):
         d = data[dtype]
         for key, label in (
             ("alone_vs_transformers", "one request at a time"),

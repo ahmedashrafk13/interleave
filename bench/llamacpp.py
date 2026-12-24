@@ -10,6 +10,7 @@ import argparse
 import asyncio
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from pathlib import Path
 
 from common import ROOT, Monitor, environment, load_runs, save
 from loadgen import poisson_jobs, raw, replay, summarize
@@ -50,7 +51,8 @@ def main() -> None:
     for repeat in range(args.repeats):
         jobs = poisson_jobs(text, args.rate, round(args.rate * args.seconds), seed=50 + repeat)
         for name, start in servers.items():
-            if (name, repeat) in done:
+            missing = "llama.cpp" in name and not Path(str(GGUF).format(name.split()[1])).exists()
+            if missing or (name, repeat) in done:
                 continue
             with start() as server:
                 asyncio.run(replay(server.port, "qwen", poisson_jobs(text, 4, 8, seed=999)))
