@@ -6,9 +6,9 @@ import asyncio
 import json
 import time
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable
 from contextlib import asynccontextmanager
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -22,6 +22,8 @@ from interleave.engine import Engine, Output
 from interleave.request import FinishReason, SamplingParams
 from interleave.request import Request as EngineRequest
 from interleave.scheduler import QueueFull
+
+T = TypeVar("T")
 
 # Accepted and ignored: they do not change what the model should output.
 _HARMLESS = {"user", "metadata", "store", "service_tier", "safety_identifier"}
@@ -183,9 +185,8 @@ def create_app(engine: Engine, model_name: str, default_max_tokens: int = 512) -
         outputs = runner.stream(request)
         # Wait for the first output before choosing a status code, so that a refused request
         # gets an HTTP error and not a broken event stream.
-        first = asyncio.ensure_future(anext(outputs))
         try:
-            await _unless_disconnected(first, http)
+            first = await _unless_disconnected(anext(outputs), http)
         except QueueFull as error:
             raise HTTPException(429, str(error), {"Retry-After": "1"}) from error
         except ValueError as error:
@@ -196,24 +197,29 @@ def create_app(engine: Engine, model_name: str, default_max_tokens: int = 512) -
 
         if body.stream:
             usage = body.stream_options is not None and body.stream_options.include_usage
-            events = _sse(first.result(), outputs, request, fmt, usage)
+            events = _sse(first, outputs, request, fmt, usage)
             return StreamingResponse(events, media_type="text/event-stream")
 
         texts = [""] * request.params.n
         reasons: list[FinishReason | None] = [None] * request.params.n
         completion_tokens = 0
-        output: Output | None = first.result()
-        while output is not None:
+
+        def collect(output: Output) -> None:
+            nonlocal completion_tokens
             texts[output.index] += output.text
             reasons[output.index] = output.finish_reason
             completion_tokens += len(output.tokens)
-            following = asyncio.ensure_future(anext(outputs, None))
-            try:
-                await _unless_disconnected(following, http)
-            except _Disconnected:
-                await outputs.aclose()
-                return Response(status_code=499)
-            output = following.result()
+
+        async def collect_rest() -> None:
+            async for output in outputs:
+                collect(output)
+
+        collect(first)
+        try:
+            await _unless_disconnected(collect_rest(), http)
+        except _Disconnected:
+            await outputs.aclose()
+            return Response(status_code=499)
         if FinishReason.ERROR in reasons:
             raise HTTPException(500, "the model failed while generating")
         return JSONResponse(
@@ -260,20 +266,27 @@ class _Disconnected(Exception):
     pass
 
 
-async def _unless_disconnected(work: asyncio.Future[Any], http: Request) -> None:
+async def _unless_disconnected(work: Awaitable[T], http: Request) -> T:
     """Wait for `work`, checking now and then whether anyone is still waiting for the answer.
 
     Streaming responses notice a lost client when they write to it. A plain JSON response writes
     nothing until the end, so it has to ask.
     """
-    while not work.done():
-        await asyncio.wait([work], timeout=0.25)
-        if not work.done() and await http.is_disconnected():
-            work.cancel()
-            await asyncio.wait([work])
+
+    async def gone() -> None:
+        while not await http.is_disconnected():
+            await asyncio.sleep(0.25)
+
+    task, watcher = asyncio.ensure_future(work), asyncio.ensure_future(gone())
+    try:
+        await asyncio.wait([task, watcher], return_when=asyncio.FIRST_COMPLETED)
+        if not task.done():
             raise _Disconnected
-    if (error := work.exception()) is not None:
-        raise error
+        return task.result()
+    finally:
+        task.cancel()
+        watcher.cancel()
+        await asyncio.wait([task, watcher])
 
 
 class _Format:

@@ -89,14 +89,10 @@ class Attention(nn.Module):
         v = lora.add(prefix + "v_proj", x, self.v_proj(x)).view(n, self.kv_heads, self.head_dim)
         if self.q_norm is not None and self.k_norm is not None:
             q, k = self.q_norm(q), self.k_norm(k)
-        q, k = rotate(q, cos, sin), rotate(k, cos, sin)
-        cache.write(
-            self.layer,
-            batch.write_blocks,
-            batch.write_offsets,
-            k.transpose(0, 1),
-            v.transpose(0, 1),
-        )
+        qk = rotate(torch.cat((q, k), dim=1), cos, sin)
+        q, k = qk[:, : self.heads], qk[:, self.heads :]
+        kv = torch.cat((k, v), dim=1).transpose(0, 1)
+        cache.write(self.layer, batch.write_blocks, batch.write_offsets, kv)
         out = torch.cat([self._attend(q, group, cache) for group in batch.groups])
         return lora.add(prefix + "o_proj", out, self.o_proj(out))
 
