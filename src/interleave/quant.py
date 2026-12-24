@@ -1,9 +1,8 @@
-"""Weight-only quantization.
+"""Weight-only quantization in plain PyTorch.
 
-`int8` and `int4` are written in plain PyTorch: the weight is stored small and expanded to fp16
-inside every forward call. That saves memory but costs time, because the expansion is extra work
-on top of the same fp16 matrix product. `int4-fused` uses the CUDA kernel that ships with PyTorch,
-which expands and multiplies in one pass, and is there to show what a fused kernel buys.
+The weight is stored small and expanded to the compute dtype inside every forward call. That
+saves memory but costs time, because the expansion is extra work on top of the same matrix
+product. A fused kernel would expand and multiply in one pass; writing one is out of scope here.
 """
 
 from __future__ import annotations
@@ -55,11 +54,12 @@ class Int8Linear(nn.Module):
         super().__init__()
         codes, scale = quantize_int8(source.weight)
         self.register_buffer("codes", codes)
-        self.register_buffer("scale", scale.to(source.weight.dtype))
+        self.register_buffer("scale", scale.half())
         self.bias = source.bias
 
     def forward(self, x: Tensor) -> Tensor:
-        return F.linear(x, self.codes.to(x.dtype) * self.scale, self.bias)
+        weight = self.codes.to(x.dtype) * self.scale.to(x.dtype)
+        return F.linear(x, weight, self.bias)
 
 
 class Int4Linear(nn.Module):
@@ -70,11 +70,12 @@ class Int4Linear(nn.Module):
         super().__init__()
         packed, scale = quantize_int4(source.weight)
         self.register_buffer("packed", packed)
-        self.register_buffer("scale", scale.to(source.weight.dtype))
+        self.register_buffer("scale", scale.half())
         self.bias = source.bias
 
     def forward(self, x: Tensor) -> Tensor:
-        return F.linear(x, dequantize_int4(self.packed, self.scale), self.bias)
+        weight = dequantize_int4(self.packed, self.scale.to(x.dtype))
+        return F.linear(x, weight, self.bias)
 
 
 def quantize_linear(source: nn.Linear, scheme: Quantization) -> nn.Module:

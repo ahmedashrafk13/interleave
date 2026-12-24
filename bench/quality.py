@@ -1,4 +1,4 @@
-"""Weight-only quantization: what it saves, what it costs in speed, and what it costs in quality.
+"""Precision: what each format saves in memory, costs in speed, and costs in quality.
 
 Quality is measured two ways: perplexity on WikiText-2, and accuracy on ARC-Easy, scored by which
 answer letter the model finds most likely. Every scheme sees the same text and questions, so the
@@ -24,7 +24,14 @@ from interleave.request import Request, SamplingParams, Sequence
 from interleave.runner import ModelRunner
 from interleave.scheduler import ScheduledTokens, StepPlan
 
-SCHEMES: tuple[Quantization, ...] = ("none", "int8", "int4")
+# int8 and int4 weights are expanded to fp32 for the matrix product.
+SCHEMES: dict[str, tuple[torch.dtype, Quantization]] = {
+    "fp32": (torch.float32, "none"),
+    "fp16": (torch.float16, "none"),
+    "int8": (torch.float32, "int8"),
+    "int4": (torch.float32, "int4"),
+}
+BASE = "fp32"
 WINDOW = 512
 BLOCK = 16
 
@@ -86,6 +93,24 @@ def decode_speed(engine: Engine, corpus: list[int], batch: int, steps: int = 48)
     return tokens / seconds
 
 
+@torch.inference_mode()
+def prefill_speed(engine: Engine, corpus: list[int], chunk: int = 256, rounds: int = 6) -> float:
+    """Prompt tokens per second when computing full chunks one after the other."""
+    seq = Sequence(Request("prefill", corpus[: chunk * rounds], SamplingParams()))
+    seq.blocks = list(range(-(-len(seq.tokens) // BLOCK)))
+    plans = [
+        StepPlan([ScheduledTokens(seq, at, seq.tokens[at : at + chunk])])
+        for at in range(0, len(seq.tokens), chunk)
+    ]
+    engine.runner.run(plans[0])
+    torch.cuda.synchronize()
+    start = time.perf_counter()
+    for plan in plans:
+        engine.runner.run(plan)
+    torch.cuda.synchronize()
+    return len(seq.tokens) / (time.perf_counter() - start)
+
+
 def bootstrap(per_item: np.ndarray, seed: int = 0, rounds: int = 10_000) -> list[float]:
     rng = np.random.default_rng(seed)
     picks = rng.integers(0, len(per_item), (rounds, len(per_item)))
@@ -104,11 +129,11 @@ def main() -> None:
     losses: dict[str, np.ndarray] = {}
     correct: dict[str, np.ndarray] = {}
     with Monitor() as monitor:
-        for scheme in SCHEMES:
+        for scheme, (dtype, quantization) in SCHEMES.items():
             config = EngineConfig(
                 num_blocks=1024, block_size=BLOCK, max_model_len=2048, prefix_caching=False
             )
-            engine = Engine.from_pretrained(MODEL, config, quantization=scheme)
+            engine = Engine.from_pretrained(MODEL, config, dtype=dtype, quantization=quantization)
             gc.collect()
             torch.cuda.empty_cache()
             size = weight_bytes(engine.runner.model)
@@ -117,6 +142,7 @@ def main() -> None:
                 batch: [decode_speed(engine, corpus, batch) for _ in range(args.speed_repeats)]
                 for batch in (1, 8)
             }
+            prefill = [prefill_speed(engine, corpus) for _ in range(args.speed_repeats)]
             windows = [corpus[i * WINDOW : (i + 1) * WINDOW] for i in range(args.windows)]
             losses[scheme] = np.array(
                 [token_losses(engine.runner, w).mean().item() for w in windows]
@@ -128,12 +154,13 @@ def main() -> None:
                 "perplexity": math.exp(losses[scheme].mean()),
                 "arc_easy_accuracy": correct[scheme].mean(),
                 "decode_tokens_per_second": {str(b): v for b, v in speeds.items()},
+                "prefill_tokens_per_second": prefill,
             }
-            if scheme != "none":
-                gap = losses[scheme] - losses["none"]
+            if scheme != BASE:
+                gap = losses[scheme] - losses[BASE]
                 schemes[scheme]["perplexity_ratio"] = math.exp(gap.mean())
                 schemes[scheme]["perplexity_ratio_ci95"] = [math.exp(x) for x in bootstrap(gap)]
-                drop = correct[scheme] - correct["none"]
+                drop = correct[scheme] - correct[BASE]
                 schemes[scheme]["accuracy_change"] = drop.mean()
                 schemes[scheme]["accuracy_change_ci95"] = bootstrap(drop)
             print(scheme, schemes[scheme])

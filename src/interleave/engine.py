@@ -34,6 +34,30 @@ class Output:
     finish_reason: FinishReason | None
 
 
+def fastest_dtype(device: torch.device) -> torch.dtype:
+    """fp16 if this device multiplies matrices faster in it, else fp32.
+
+    Half precision is usually the faster choice on a GPU, but not always. On a GTX 1650, which has
+    no tensor cores, PyTorch's fp16 product is about four times slower than fp32. Timing one
+    product is more reliable than a list of device names.
+    """
+    if device.type != "cuda":
+        return torch.float32
+    seconds = {}
+    for dtype in (torch.float16, torch.float32):
+        a = torch.zeros(256, 1024, device=device, dtype=dtype)
+        b = torch.zeros(4096, 1024, device=device, dtype=dtype)
+        for _ in range(3):  # the first calls include kernel loading
+            torch.nn.functional.linear(a, b)
+        torch.cuda.synchronize(device)
+        start = time.perf_counter()
+        for _ in range(5):
+            torch.nn.functional.linear(a, b)
+        torch.cuda.synchronize(device)
+        seconds[dtype] = time.perf_counter() - start
+    return min(seconds, key=lambda dtype: seconds[dtype])
+
+
 class Engine:
     def __init__(self, model: Decoder, tokenizer: Tokenizer, config: EngineConfig) -> None:
         self.config = config
@@ -63,8 +87,7 @@ class Engine:
             # Near the limit, the Windows driver moves GPU memory to system RAM instead of
             # failing, and everything becomes many times slower. An error is easier to notice.
             torch.cuda.set_per_process_memory_fraction(0.9, where)
-        # fp16 has no fast CPU kernels, so the CPU path runs in fp32.
-        dtype = dtype or (torch.float16 if where.type == "cuda" else torch.float32)
+        dtype = dtype or fastest_dtype(where)
         model = load_model(path, where, dtype, config.max_model_len, quantization)
         engine = cls(model, Tokenizer(path), config)
         for name, adapter in (adapters or {}).items():

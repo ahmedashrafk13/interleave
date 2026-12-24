@@ -21,7 +21,7 @@ def main() -> None:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--device", choices=["cuda", "cpu"])
-    serve.add_argument("--dtype", choices=["fp16", "fp32"], help="default: fp16 on GPU")
+    serve.add_argument("--dtype", choices=["fp16", "fp32"], help="default: whichever is faster")
     serve.add_argument("--quantization", choices=["none", "int8", "int4"], default="none")
     serve.add_argument(
         "--adapter", action="append", default=[], metavar="NAME=PATH", help="LoRA in PEFT format"
