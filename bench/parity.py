@@ -15,12 +15,11 @@ import torch
 
 from common import DATA, MODEL, environment, peak_gpu_mb, percentile, save
 from interleave.config import EngineConfig
-from interleave.engine import Engine
+from interleave.engine import DTYPES, Engine
 from interleave.request import Request, SamplingParams
 from interleave.tokenizer import Tokenizer
 
 NEW_TOKENS = 64
-DTYPES = {"fp16": torch.float16, "fp32": torch.float32}
 
 
 def prompts(count: int) -> list[list[int]]:

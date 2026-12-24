@@ -34,6 +34,9 @@ class Output:
     finish_reason: FinishReason | None
 
 
+DTYPES = {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}
+
+
 def fastest_dtype(device: torch.device) -> torch.dtype:
     """fp16 if this device multiplies matrices faster in it, else fp32.
 
@@ -86,7 +89,7 @@ class Engine:
         if where.type == "cuda":
             # Near the limit, the Windows driver moves GPU memory to system RAM instead of
             # failing, and everything becomes many times slower. An error is easier to notice.
-            torch.cuda.set_per_process_memory_fraction(0.9, where)
+            torch.cuda.set_per_process_memory_fraction(0.9, where.index or 0)
         dtype = dtype or fastest_dtype(where)
         model = load_model(path, where, dtype, config.max_model_len, quantization)
         engine = cls(model, Tokenizer(path), config)

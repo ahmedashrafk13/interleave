@@ -21,11 +21,10 @@ import torch
 
 from common import DATA, MODEL, Monitor, environment, load_runs, peak_gpu_mb, save
 from interleave.config import EngineConfig, ModelConfig
-from interleave.engine import Engine
+from interleave.engine import DTYPES, Engine
 from interleave.model import lora_shapes
 from interleave.request import Request, SamplingParams
 from loadgen import poisson_jobs
-from parity import DTYPES
 from server import prioritize
 from sweep import corpus
 

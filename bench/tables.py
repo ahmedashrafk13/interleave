@@ -76,7 +76,7 @@ def conditions(runs: list[Run]) -> str:
 def parity() -> str:
     data = load("parity")
     rows = []
-    for dtype in ("fp32", "fp16"):
+    for dtype in ("fp32", "fp16", "bf16"):
         d = data[dtype]
         for key, label in (
             ("alone_vs_transformers", "one request at a time"),

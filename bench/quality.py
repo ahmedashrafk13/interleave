@@ -28,6 +28,7 @@ from interleave.scheduler import ScheduledTokens, StepPlan
 SCHEMES: dict[str, tuple[torch.dtype, Quantization]] = {
     "fp32": (torch.float32, "none"),
     "fp16": (torch.float16, "none"),
+    "bf16": (torch.bfloat16, "none"),
     "int8": (torch.float32, "int8"),
     "int4": (torch.float32, "int4"),
 }

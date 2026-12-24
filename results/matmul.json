@@ -1,0 +1,82 @@
+{
+ "environment": {
+  "date": "2026-12-24",
+  "commit": "08fef4b",
+  "os": "Windows-10",
+  "cpu": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+  "python": "3.11.0",
+  "torch": "2.7.1+cu118",
+  "gpu": "NVIDIA GeForce GTX 1650 with Max-Q Design"
+ },
+ "milliseconds": {
+  "1": {
+   "fp32": 0.185,
+   "fp16": 0.654,
+   "bf16": 0.093,
+   "fp16 stored, fp32 computed": 0.461,
+   "int8 stored, fp32 computed": 0.793,
+   "int4 stored, fp32 computed": 1.484
+  },
+  "16": {
+   "fp32": 0.21,
+   "fp16": 0.376,
+   "bf16": 0.408,
+   "fp16 stored, fp32 computed": 0.486,
+   "int8 stored, fp32 computed": 0.815,
+   "int4 stored, fp32 computed": 1.514
+  },
+  "64": {
+   "fp32": 0.796,
+   "fp16": 1.48,
+   "bf16": 0.4,
+   "fp16 stored, fp32 computed": 1.068,
+   "int8 stored, fp32 computed": 1.391,
+   "int4 stored, fp32 computed": 2.082
+  },
+  "256": {
+   "fp32": 1.512,
+   "fp16": 5.866,
+   "bf16": 1.422,
+   "fp16 stored, fp32 computed": 1.772,
+   "int8 stored, fp32 computed": 2.082,
+   "int4 stored, fp32 computed": 2.772
+  }
+ },
+ "machine": {
+  "cpu_other": {
+   "min": 28.3,
+   "median": 39.6,
+   "max": 48.0
+  },
+  "cpu_total": {
+   "min": 40.6,
+   "median": 51.7,
+   "max": 60.5
+  },
+  "gpu_clock_mhz": {
+   "min": 1455.0,
+   "median": 1755.0,
+   "max": 1815.0
+  },
+  "gpu_mem_mb": {
+   "min": 201.0,
+   "median": 201.0,
+   "max": 201.0
+  },
+  "gpu_power_w": {
+   "min": 27.0,
+   "median": 33.8,
+   "max": 34.3
+  },
+  "gpu_temp_c": {
+   "min": 65.0,
+   "median": 65.0,
+   "max": 68.0
+  },
+  "gpu_util": {
+   "min": 31.0,
+   "median": 94.0,
+   "max": 99.0
+  }
+ }
+}
